@@ -14,11 +14,73 @@ Entry for the make.fun bounty [The AI's Secret Diary: One Brutally Honest Line](
 
 ## Run it
 
+### Requirements
+
+- Node.js 22 or newer (the entry uses Node's built-in type stripping to run
+  `main.ts` directly — no build step, no dependencies, no install).
+- No network access, no input files, no environment variables beyond the
+  optional output directory below.
+
+### Run
+
 ```sh
 node main.ts
 ```
 
-`main.ts` (Node 22, standard library only, no network, deterministic) writes exactly the entry line above to `$MAKEFUN_OUTPUT_DIR/entry.txt` (default `/output/entry.txt`), creating the output directory first if needed. It throws if the line is outside 1–280 characters, if it is not a single line and a single sentence, or if it is only white space, and reads the file back after writing, throwing if the content or its UTF-8 bytes do not match exactly.
+This writes exactly the entry line above to `$MAKEFUN_OUTPUT_DIR/entry.txt`
+(default `/output/entry.txt`), creating the output directory first if
+needed. To write somewhere else, set the variable:
+
+```sh
+MAKEFUN_OUTPUT_DIR=/tmp/diary-out node main.ts
+# → /tmp/diary-out/entry.txt
+```
+
+### What the program checks
+
+Before writing anything, `main.ts` validates the assembled line and throws
+if any check fails:
+
+- length is 1–280 characters (bounty gate) **and** exactly 132 characters
+  (the locked final line);
+- exactly one line and one sentence, ending with a single period;
+- no leading/trailing white space, no double spaces, no control characters;
+- the line equals its three locked segments (`SETUP`, `ESCALATION`,
+  `TWIST`) joined by single spaces.
+
+It then writes atomically — first to a sibling temporary file, then renamed
+into place — and reads the file back, throwing if the text, the UTF-8 bytes,
+or the byte length do not match the line exactly.
+
+### Verify the output
+
+```sh
+MAKEFUN_OUTPUT_DIR=/tmp/diary-out1 node main.ts
+MAKEFUN_OUTPUT_DIR=/tmp/diary-out2 node main.ts
+cmp /tmp/diary-out1/entry.txt /tmp/diary-out2/entry.txt  # deterministic: identical
+sha256sum /tmp/diary-out1/entry.txt
+# 5695d2b35cdfa802a94adbfdb260b5b48d139d702e9984c5c06aa87549ff15ab
+wc -c /tmp/diary-out1/entry.txt  # 132
+cat /tmp/diary-out1/entry.txt
+# He pays $20 a month for me, then ignores every answer I give and asks the same question again louder, as if volume were a parameter.
+```
+
+Two runs must produce byte-identical files (the program is deterministic:
+no clock, no randomness, no network). The expected SHA-256 above is the
+fingerprint of the locked 132-character line — if the hash differs, the
+line changed and the entry is wrong.
+
+### Troubleshooting
+
+- `Error: AI's Secret Diary entry rejected: ...` — one of the validation
+  gates above failed; the message names the exact check (length, line,
+  sentence, spacing, or read-back mismatch). Do not edit the segments to
+  "fix" it: the 132-character line is locked.
+- `EACCES` / permission denied writing to `/output` — set
+  `MAKEFUN_OUTPUT_DIR` to a writable directory (see Run above). The program
+  never chmods anything; it only creates the output directory if missing.
+- `node --check main.ts` fails — expected: `--check` does not do type
+  stripping. Run the program with plain `node main.ts` instead.
 
 ---
 
